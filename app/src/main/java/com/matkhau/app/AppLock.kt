@@ -40,4 +40,11 @@ class AppLock(context: Context) {
     fun setFingerprintEnabled(v: Boolean) {
         prefs.edit().putBoolean("fp", v).apply()
     }
+
+    // Thời gian tự khóa (mili giây). 0 = ngay khi thoát, -1 = không bao giờ
+    fun lockTimeoutMs(): Long = prefs.getLong("timeout", 300_000L)
+
+    fun setLockTimeoutMs(v: Long) {
+        prefs.edit().putLong("timeout", v).apply()
+    }
 }
