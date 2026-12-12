@@ -71,6 +71,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
 class MainActivity : AppCompatActivity() {
 
     private lateinit var vault: Vault
