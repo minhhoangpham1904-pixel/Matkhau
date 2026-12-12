@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -83,10 +84,12 @@ class MainActivity : AppCompatActivity() {
     private var pendingImportUri by mutableStateOf<Uri?>(null)
     private var fpEnabled by mutableStateOf(true)
     private var hasPw by mutableStateOf(false)
+    private var lockTimeout by mutableStateOf(300_000L)
 
     private val authenticators = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
     private var authenticating = false
     private var skipLock = false
+    private var leftAt = 0L
     private var exportPassword: CharArray? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -125,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         appLock = AppLock(applicationContext)
         fpEnabled = appLock.fingerprintEnabled()
         hasPw = appLock.hasPassword()
+        lockTimeout = appLock.lockTimeoutMs()
         setContent {
             MaterialTheme(colorScheme = BlackColors) {
                 Surface(Modifier.fillMaxSize()) {
@@ -136,12 +140,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (unlocked && !skipLock && lockTimeout >= 0 &&
+            SystemClock.elapsedRealtime() - leftAt >= lockTimeout
+        ) {
+            lockNow()
+        }
         if (!unlocked && fpEnabled) authenticate()
     }
 
     override fun onStop() {
         super.onStop()
-        if (!skipLock) lockNow()
+        leftAt = SystemClock.elapsedRealtime()
     }
 
     private fun toast(s: String) =
@@ -311,7 +320,11 @@ class MainActivity : AppCompatActivity() {
         var toDelete by remember { mutableStateOf<Entry?>(null) }
         var showExport by remember { mutableStateOf(false) }
         var showSetPw by remember { mutableStateOf(false) }
+        var showTimeout by remember { mutableStateOf(false) }
         var menu by remember { mutableStateOf(false) }
+
+        val timeoutLabel =
+            TimeoutOptions.firstOrNull { it.first == lockTimeout }?.second ?: "Sau 5 phút"
 
         val shown = list
             .filter {
@@ -370,6 +383,10 @@ class MainActivity : AppCompatActivity() {
                                         appLock.setFingerprintEnabled(fpEnabled)
                                     }
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Tự khóa: $timeoutLabel") },
+                                onClick = { menu = false; showTimeout = true }
                             )
                         }
                     }
@@ -442,6 +459,30 @@ class MainActivity : AppCompatActivity() {
                 },
                 dismissButton = {
                     TextButton(onClick = { toDelete = null }) { Text("Hủy") }
+                }
+            )
+        }
+
+        if (showTimeout) {
+            AlertDialog(
+                onDismissRequest = { showTimeout = false },
+                title = { Text("Tự khóa app") },
+                text = {
+                    Column {
+                        for ((ms, label) in TimeoutOptions) {
+                            TextButton(onClick = {
+                                lockTimeout = ms
+                                appLock.setLockTimeoutMs(ms)
+                                showTimeout = false
+                            }) {
+                                Text(if (lockTimeout == ms) "✓ $label" else label)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showTimeout = false }) { Text("Đóng") }
                 }
             )
         }
@@ -638,6 +679,13 @@ class MainActivity : AppCompatActivity() {
         )
     }
 }
+
+private val TimeoutOptions = listOf(
+    0L to "Ngay khi thoát app",
+    60_000L to "Sau 1 phút",
+    300_000L to "Sau 5 phút",
+    -1L to "Không bao giờ"
+)
 
 private val BlackColors = darkColorScheme(
     primary = Color(0xFF90CAF9),
