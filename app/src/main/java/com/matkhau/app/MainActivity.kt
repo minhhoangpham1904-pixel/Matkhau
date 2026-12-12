@@ -119,11 +119,23 @@ class MainActivity : AppCompatActivity() {
         )
         vault = Vault(applicationContext)
         setContent {
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize()) {
-                    if (unlocked) VaultScreen() else LockScreen()
-                }
+            MaterialTheme(colorScheme = BlackColors) {
             }
+            private val BlackColors = darkColorScheme(
+    primary = Color(0xFF90CAF9),
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF1E3A5F),
+    onPrimaryContainer = Color.White,
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFFCCCCCC),
+    surfaceContainer = Color(0xFF121212),
+    surfaceContainerHigh = Color(0xFF1C1C1E),
+    surfaceContainerHighest = Color(0xFF242426)
+)
         }
     }
 
