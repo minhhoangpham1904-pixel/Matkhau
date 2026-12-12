@@ -76,11 +76,15 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     private lateinit var vault: Vault
+    private lateinit var appLock: AppLock
     private val list = mutableStateListOf<Entry>()
     private var unlocked by mutableStateOf(false)
     private var lockMessage by mutableStateOf("")
     private var pendingImportUri by mutableStateOf<Uri?>(null)
+    private var fpEnabled by mutableStateOf(true)
+    private var hasPw by mutableStateOf(false)
 
+    private val authenticators = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
     private var authenticating = false
     private var skipLock = false
     private var exportPassword: CharArray? = null
@@ -118,6 +122,9 @@ class MainActivity : AppCompatActivity() {
             WindowManager.LayoutParams.FLAG_SECURE
         )
         vault = Vault(applicationContext)
+        appLock = AppLock(applicationContext)
+        fpEnabled = appLock.fingerprintEnabled()
+        hasPw = appLock.hasPassword()
         setContent {
             MaterialTheme(colorScheme = BlackColors) {
                 Surface(Modifier.fillMaxSize()) {
@@ -129,7 +136,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (!unlocked) authenticate()
+        if (!unlocked && fpEnabled) authenticate()
     }
 
     override fun onStop() {
@@ -151,12 +158,28 @@ class MainActivity : AppCompatActivity() {
         list.clear()
     }
 
+    private fun unlockVault() {
+        try {
+            vault.load()
+            refresh()
+            lockMessage = ""
+            unlocked = true
+        } catch (e: Exception) {
+            lockMessage = "Không đọc được dữ liệu đã lưu."
+        }
+    }
+
+    private fun canUseFingerprint(): Boolean =
+        BiometricManager.from(this).canAuthenticate(authenticators) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+
     private fun authenticate() {
-        if (authenticating) return
-        val authenticators = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
-        val can = BiometricManager.from(this).canAuthenticate(authenticators)
-        if (can != BiometricManager.BIOMETRIC_SUCCESS) {
-            lockMessage = "Máy chưa cài khóa màn hình hoặc vân tay. Hãy cài trong Cài đặt rồi mở lại app."
+        if (authenticating || !fpEnabled) return
+        if (!canUseFingerprint()) {
+            if (!hasPw) {
+                lockMessage =
+                    "Máy chưa cài khóa màn hình hoặc vân tay. Hãy cài trong Cài đặt rồi mở lại app."
+            }
             return
         }
         lockMessage = ""
@@ -167,13 +190,7 @@ class MainActivity : AppCompatActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     authenticating = false
-                    try {
-                        vault.load()
-                        refresh()
-                        unlocked = true
-                    } catch (e: Exception) {
-                        lockMessage = "Không đọc được dữ liệu đã lưu."
-                    }
+                    unlockVault()
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -187,6 +204,16 @@ class MainActivity : AppCompatActivity() {
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(info)
+    }
+
+    private fun submitPassword(text: String) {
+        val chars = text.toCharArray()
+        if (appLock.check(chars)) {
+            unlockVault()
+        } else {
+            lockMessage = "Sai mật khẩu"
+        }
+        chars.fill('0')
     }
 
     private fun copy(text: String) {
@@ -229,6 +256,9 @@ class MainActivity : AppCompatActivity() {
 
     @Composable
     private fun LockScreen() {
+        var pw by remember { mutableStateOf("") }
+        val canFp = fpEnabled && canUseFingerprint()
+
         Column(
             Modifier
                 .fillMaxSize()
@@ -244,7 +274,32 @@ class MainActivity : AppCompatActivity() {
                 Text(lockMessage)
             }
             Spacer(Modifier.height(24.dp))
-            Button(onClick = { authenticate() }) { Text("Mở khóa") }
+            if (hasPw) {
+                OutlinedTextField(
+                    value = pw,
+                    onValueChange = { pw = it },
+                    label = { Text("Mật khẩu đăng nhập") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    enabled = pw.isNotEmpty(),
+                    onClick = {
+                        submitPassword(pw)
+                        pw = ""
+                    }
+                ) { Text("Mở khóa bằng mật khẩu") }
+                Spacer(Modifier.height(8.dp))
+            }
+            if (canFp) {
+                if (hasPw) {
+                    TextButton(onClick = { authenticate() }) { Text("Dùng vân tay") }
+                } else {
+                    Button(onClick = { authenticate() }) { Text("Dùng vân tay") }
+                }
+            }
         }
     }
 
@@ -255,6 +310,7 @@ class MainActivity : AppCompatActivity() {
         var edit by remember { mutableStateOf<Entry?>(null) }
         var toDelete by remember { mutableStateOf<Entry?>(null) }
         var showExport by remember { mutableStateOf(false) }
+        var showSetPw by remember { mutableStateOf(false) }
         var menu by remember { mutableStateOf(false) }
 
         val shown = list
@@ -287,6 +343,32 @@ class MainActivity : AppCompatActivity() {
                                     menu = false
                                     skipLock = true
                                     openDoc.launch(arrayOf("*/*"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (hasPw) "Đổi mật khẩu đăng nhập"
+                                        else "Đặt mật khẩu đăng nhập"
+                                    )
+                                },
+                                onClick = { menu = false; showSetPw = true }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (fpEnabled) "Tắt mở khóa vân tay"
+                                        else "Bật mở khóa vân tay"
+                                    )
+                                },
+                                onClick = {
+                                    menu = false
+                                    if (fpEnabled && !hasPw) {
+                                        toast("Hãy đặt mật khẩu đăng nhập trước khi tắt vân tay")
+                                    } else {
+                                        fpEnabled = !fpEnabled
+                                        appLock.setFingerprintEnabled(fpEnabled)
+                                    }
                                 }
                             )
                         }
@@ -367,6 +449,7 @@ class MainActivity : AppCompatActivity() {
         if (showExport) {
             PasswordDialog(
                 title = "Đặt mật khẩu chủ cho file sao lưu",
+                label = "Mật khẩu chủ (ít nhất 6 ký tự)",
                 confirm = true,
                 onDismiss = { showExport = false }
             ) { pw ->
@@ -377,9 +460,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        if (showSetPw) {
+            PasswordDialog(
+                title = if (hasPw) "Đổi mật khẩu đăng nhập" else "Đặt mật khẩu đăng nhập",
+                label = "Mật khẩu đăng nhập (ít nhất 6 ký tự)",
+                confirm = true,
+                onDismiss = { showSetPw = false }
+            ) { pw ->
+                showSetPw = false
+                val chars = pw.toCharArray()
+                appLock.setPassword(chars)
+                chars.fill('0')
+                hasPw = true
+                toast("Đã lưu mật khẩu đăng nhập")
+            }
+        }
+
         pendingImportUri?.let { uri ->
             PasswordDialog(
                 title = "Nhập mật khẩu chủ của file",
+                label = "Mật khẩu chủ (ít nhất 6 ký tự)",
                 confirm = false,
                 onDismiss = { pendingImportUri = null }
             ) { pw ->
@@ -497,6 +597,7 @@ class MainActivity : AppCompatActivity() {
     @Composable
     private fun PasswordDialog(
         title: String,
+        label: String,
         confirm: Boolean,
         onDismiss: () -> Unit,
         onOk: (String) -> Unit
@@ -513,7 +614,7 @@ class MainActivity : AppCompatActivity() {
                     OutlinedTextField(
                         value = pw,
                         onValueChange = { pw = it },
-                        label = { Text("Mật khẩu chủ (ít nhất 6 ký tự)") },
+                        label = { Text(label) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
@@ -522,7 +623,7 @@ class MainActivity : AppCompatActivity() {
                         OutlinedTextField(
                             value = pw2,
                             onValueChange = { pw2 = it },
-                            label = { Text("Nhập lại mật khẩu chủ") },
+                            label = { Text("Nhập lại mật khẩu") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth()
