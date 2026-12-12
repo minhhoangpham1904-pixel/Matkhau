@@ -58,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -66,13 +67,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.graphics.Color
 class MainActivity : AppCompatActivity() {
 
     private lateinit var vault: Vault
@@ -120,22 +120,10 @@ class MainActivity : AppCompatActivity() {
         vault = Vault(applicationContext)
         setContent {
             MaterialTheme(colorScheme = BlackColors) {
+                Surface(Modifier.fillMaxSize()) {
+                    if (unlocked) VaultScreen() else LockScreen()
+                }
             }
-            private val BlackColors = darkColorScheme(
-    primary = Color(0xFF90CAF9),
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF1E3A5F),
-    onPrimaryContainer = Color.White,
-    background = Color.Black,
-    onBackground = Color.White,
-    surface = Color.Black,
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1E),
-    onSurfaceVariant = Color(0xFFCCCCCC),
-    surfaceContainer = Color(0xFF121212),
-    surfaceContainerHigh = Color(0xFF1C1C1E),
-    surfaceContainerHighest = Color(0xFF242426)
-)
         }
     }
 
@@ -549,3 +537,19 @@ class MainActivity : AppCompatActivity() {
         )
     }
 }
+
+private val BlackColors = darkColorScheme(
+    primary = Color(0xFF90CAF9),
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF1E3A5F),
+    onPrimaryContainer = Color.White,
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFFCCCCCC),
+    surfaceContainer = Color(0xFF121212),
+    surfaceContainerHigh = Color(0xFF1C1C1E),
+    surfaceContainerHighest = Color(0xFF242426)
+)
